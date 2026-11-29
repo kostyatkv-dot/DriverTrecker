@@ -46,7 +46,7 @@ object Notifications {
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(MainActivity.EXTRA_TASK_ID, task.id)
-                data = Uri.parse("planner://open/${task.id}")
+                setData(Uri.parse("planner://open/${task.id}"))
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
