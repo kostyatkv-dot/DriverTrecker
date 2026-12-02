@@ -112,7 +112,7 @@ private fun WidgetContent(context: Context) {
     val lateIds = late.map { it.id }.toSet()
     val open = (late + todays.filter { !it.isDone }).distinctBy { it.id }
     val doneCount = todays.count { it.isDone }
-    val large = size.width >= LARGE.width && size.height >= LARGE.height
+    val large = size.width >= TodayWidget.LARGE.width && size.height >= TodayWidget.LARGE.height
 
     val newTask = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
