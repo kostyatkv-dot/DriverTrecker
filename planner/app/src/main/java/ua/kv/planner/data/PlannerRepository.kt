@@ -19,7 +19,8 @@ class PlannerRepository(context: Context) {
     private val _data = MutableStateFlow(load())
     val data: StateFlow<PlannerData> = _data.asStateFlow()
 
-    var onChanged: (() -> Unit)? = null
+    /** Викликається після кожної зміни; fromSync = true, якщо зміну принесла синхронізація. */
+    var onChanged: ((fromSync: Boolean) -> Unit)? = null
 
     val current: PlannerData get() = _data.value
 
@@ -42,15 +43,39 @@ class PlannerRepository(context: Context) {
         }
     }
 
-    private fun update(transform: (PlannerData) -> PlannerData) {
+    private fun update(fromSync: Boolean = false, transform: (PlannerData) -> PlannerData) {
         synchronized(lock) {
             val old = _data.value
             val new = transform(old)
-            if (new === old) return
+            if (new === old || new == old) return
             _data.value = new
             save(new)
         }
-        onChanged?.invoke()
+        onChanged?.invoke(fromSync)
+    }
+
+    // ───────────── Синхронізація ─────────────
+
+    /** Злити дані з іншого пристрою (Google Drive). */
+    fun mergeRemote(remote: PlannerData) = update(fromSync = true) { SyncMerge.merge(it, remote) }
+
+    /**
+     * Застосувати зміни із Google Календаря. Кожна пара: (updatedAt завдання на момент читання, нова версія).
+     * Якщо користувач встиг змінити завдання під час синхронізації — його версія залишається.
+     * null у першому елементі означає нове завдання.
+     */
+    fun applySyncUpdates(updates: List<Pair<Long?, Task>>) {
+        if (updates.isEmpty()) return
+        update(fromSync = true) { d ->
+            val byId = updates.associateBy { it.second.id }
+            val existing = d.tasks.map { t ->
+                val u = byId[t.id]
+                if (u != null && u.first == t.updatedAt) u.second else t
+            }
+            val known = d.tasks.mapTo(HashSet()) { it.id }
+            val added = updates.filter { it.first == null && it.second.id !in known && it.second.id !in d.deleted }.map { it.second }
+            d.copy(tasks = existing + added)
+        }
     }
 
     // ───────────── Завдання ─────────────

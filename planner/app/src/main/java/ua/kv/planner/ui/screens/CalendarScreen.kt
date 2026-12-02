@@ -58,7 +58,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.kv.planner.PlannerApp
 import ua.kv.planner.R
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import ua.kv.planner.data.PlannerData
+import ua.kv.planner.data.parseTime
+import ua.kv.planner.sync.ExternalEvent
+import ua.kv.planner.sync.ExternalEvents
 import ua.kv.planner.data.Task
 import ua.kv.planner.ui.agenda
 import ua.kv.planner.ui.components.EmptyState
@@ -81,6 +87,7 @@ fun CalendarScreen(
     onOpen: (String) -> Unit,
 ) {
     val data by PlannerApp.repo.data.collectAsState()
+    val external by ExternalEvents.events.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) } // 0 день, 1 тиждень, 2 місяць
     val locale = currentLocale()
 
@@ -123,25 +130,57 @@ fun CalendarScreen(
         HorizontalDivider()
 
         when (mode) {
-            0 -> DayView(data, selected, onOpen)
-            1 -> WeekView(data, weekStart, onDayClick = { onSelect(it); mode = 0 }, onOpen = onOpen)
-            else -> MonthView(data, selected, onSelect, onOpen)
+            0 -> DayView(data, external, selected, onOpen)
+            1 -> WeekView(data, external, weekStart, onDayClick = { onSelect(it); mode = 0 }, onOpen = onOpen)
+            else -> MonthView(data, external, selected, onSelect, onOpen)
         }
     }
 }
 
 // ───────────────────────── День ─────────────────────────
 
+/** Елемент сітки: завдання або подія з іншого календаря. */
+private data class CalItem(
+    val key: String,
+    val title: String,
+    val time: String?,
+    val duration: Int?,
+    val color: Color?,
+    val done: Boolean,
+    val taskId: String?,
+    val external: ExternalEvent?,
+)
+
+private fun itemsFor(data: PlannerData, tasks: List<Task>, external: List<ExternalEvent>, day: LocalDate): List<CalItem> =
+    tasks.map { t ->
+        CalItem("t${t.id}", t.title, t.time, t.durationMinutes, sphereColor(data, t), t.isDone, t.id, null)
+    } + external.filter { it.occursOn(day) }.map { e ->
+        CalItem("e${e.id}", e.title, e.startTime, e.durationMinutes, Color(e.color), false, null, e)
+    }
+
 @Composable
-private fun DayView(data: PlannerData, day: LocalDate, onOpen: (String) -> Unit) {
-    val tasks = agenda(data, day, day)[day].orEmpty()
-    val allDay = tasks.filter { it.localTime == null }
-    val timed = tasks.filter { it.localTime != null }
+private fun rememberItemClick(onOpen: (String) -> Unit): (CalItem) -> Unit {
+    val context = LocalContext.current
+    return { item ->
+        val taskId = item.taskId
+        val link = item.external?.link
+        if (taskId != null) onOpen(taskId)
+        else if (link != null) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+    }
+}
+
+@Composable
+private fun DayView(data: PlannerData, external: List<ExternalEvent>, day: LocalDate, onOpen: (String) -> Unit) {
+    val items = itemsFor(data, agenda(data, day, day)[day].orEmpty(), external, day)
+    val allDay = items.filter { it.time == null }
+    val timed = items.filter { it.time != null }.sortedBy { it.time }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
+    val click = rememberItemClick(onOpen)
+    val primary = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(day) {
-        val firstHour = timed.minOfOrNull { it.localTime!!.hour } ?: 8
+        val firstHour = timed.firstOrNull()?.time?.take(2)?.toIntOrNull() ?: 8
         val px = with(density) { ((firstHour - 1).coerceAtLeast(0) * HOUR_HEIGHT).dp.roundToPx() }
         scroll.scrollTo(px)
     }
@@ -154,13 +193,14 @@ private fun DayView(data: PlannerData, day: LocalDate, onOpen: (String) -> Unit)
                 modifier = Modifier.padding(start = 12.dp, top = 6.dp),
             )
             FlowRow(Modifier.padding(horizontal = 8.dp)) {
-                allDay.forEach { t ->
+                allDay.forEach { item ->
                     AssistChip(
-                        onClick = { onOpen(t.id) },
+                        onClick = { click(item) },
                         label = {
                             Text(
-                                t.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                textDecoration = if (t.isDone) TextDecoration.LineThrough else null,
+                                (if (item.external != null) "📅 " else "") + item.title,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                textDecoration = if (item.done) TextDecoration.LineThrough else null,
                             )
                         },
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -171,14 +211,14 @@ private fun DayView(data: PlannerData, day: LocalDate, onOpen: (String) -> Unit)
         }
 
         // Розкладка перекриттів: жадібний розподіл по смугах.
-        val sorted = timed.sortedBy { it.localTime }
         val laneEnds = mutableListOf<Int>()
-        val lanes = sorted.map { t ->
-            val start = t.localTime!!.toSecondOfDay() / 60
-            val end = start + (t.durationMinutes ?: 30).coerceAtLeast(20)
+        val lanes = timed.map { item ->
+            val t = parseTime(item.time)!!
+            val start = t.toSecondOfDay() / 60
+            val end = start + (item.duration ?: 30).coerceAtLeast(20)
             var lane = laneEnds.indexOfFirst { it <= start }
             if (lane == -1) { laneEnds += end; lane = laneEnds.lastIndex } else laneEnds[lane] = end
-            Triple(t, start, lane)
+            Triple(item, start, lane)
         }
         val laneCount = laneEnds.size.coerceAtLeast(1)
 
@@ -207,25 +247,26 @@ private fun DayView(data: PlannerData, day: LocalDate, onOpen: (String) -> Unit)
                             .background(MaterialTheme.colorScheme.error)
                     )
                 }
-                for ((t, start, lane) in lanes) {
-                    val duration = (t.durationMinutes ?: 30).coerceAtLeast(20)
+                for ((item, start, lane) in lanes) {
+                    val duration = (item.duration ?: 30).coerceAtLeast(20)
                     val w = areaWidth / laneCount
-                    val color = sphereColor(data, t) ?: MaterialTheme.colorScheme.primary
+                    val color = item.color ?: primary
+                    val shape = RoundedCornerShape(6.dp)
                     Box(
                         Modifier
                             .offset(x = labelWidth + w * lane, y = (start * HOUR_HEIGHT / 60f).dp + 8.dp)
                             .width(w - 2.dp)
                             .height((duration * HOUR_HEIGHT / 60f).dp - 2.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(color.copy(alpha = 0.22f))
-                            .border(1.dp, color, RoundedCornerShape(6.dp))
-                            .clickable { onOpen(t.id) }
+                            .clip(shape)
+                            .background(color.copy(alpha = if (item.external != null) 0.12f else 0.22f))
+                            .border(if (item.external != null) 0.dp else 1.dp, color, shape)
+                            .clickable { click(item) }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            "${t.time} ${t.title}",
+                            (if (item.external != null) "📅 " else "") + "${item.time} ${item.title}",
                             style = MaterialTheme.typography.labelMedium,
-                            textDecoration = if (t.isDone) TextDecoration.LineThrough else null,
+                            textDecoration = if (item.done) TextDecoration.LineThrough else null,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -239,11 +280,12 @@ private fun DayView(data: PlannerData, day: LocalDate, onOpen: (String) -> Unit)
 // ───────────────────────── Тиждень ─────────────────────────
 
 @Composable
-private fun WeekView(data: PlannerData, weekStart: LocalDate, onDayClick: (LocalDate) -> Unit, onOpen: (String) -> Unit) {
+private fun WeekView(data: PlannerData, external: List<ExternalEvent>, weekStart: LocalDate, onDayClick: (LocalDate) -> Unit, onOpen: (String) -> Unit) {
     val locale = currentLocale()
     val days = (0L..6L).map { weekStart.plusDays(it) }
     val ag = agenda(data, days.first(), days.last())
     val today = LocalDate.now()
+    val click = rememberItemClick(onOpen)
 
     Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp)) {
         days.forEach { d ->
@@ -270,6 +312,7 @@ private fun WeekView(data: PlannerData, weekStart: LocalDate, onDayClick: (Local
                     )
                 }
                 ag[d].orEmpty().forEach { t -> WeekChip(data, t, onOpen) }
+                external.filter { it.occursOn(d) }.sortedBy { it.startTime ?: "" }.forEach { e -> ExternalChip(e, click) }
             }
         }
     }
@@ -298,16 +341,35 @@ private fun WeekChip(data: PlannerData, t: Task, onOpen: (String) -> Unit) {
     }
 }
 
+@Composable
+private fun ExternalChip(e: ExternalEvent, click: (CalItem) -> Unit) {
+    val color = Color(e.color)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(2.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+            .clickable { click(CalItem("e${e.id}", e.title, e.startTime, e.durationMinutes, color, false, null, e)) }
+            .padding(3.dp)
+    ) {
+        e.startTime?.let { Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+        Text(e.title, style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 // ───────────────────────── Місяць ─────────────────────────
 
 @Composable
-private fun MonthView(data: PlannerData, selected: LocalDate, onSelect: (LocalDate) -> Unit, onOpen: (String) -> Unit) {
+private fun MonthView(data: PlannerData, external: List<ExternalEvent>, selected: LocalDate, onSelect: (LocalDate) -> Unit, onOpen: (String) -> Unit) {
     val locale = currentLocale()
     val first = selected.withDayOfMonth(1)
     val gridStart = first.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val gridEnd = gridStart.plusDays(41)
     val ag = agenda(data, gridStart, gridEnd)
     val today = LocalDate.now()
+    val primary = MaterialTheme.colorScheme.primary
+    val click = rememberItemClick(onOpen)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -326,6 +388,9 @@ private fun MonthView(data: PlannerData, selected: LocalDate, onSelect: (LocalDa
                 for (dow in 0 until 7) {
                     val d = gridStart.plusDays((week * 7 + dow).toLong())
                     val tasks = ag[d].orEmpty()
+                    val ext = external.filter { it.occursOn(d) }
+                    val colors = tasks.map { t -> (sphereColor(data, t) ?: primary).let { if (t.isDone) it.copy(alpha = 0.35f) else it } } +
+                        ext.map { Color(it.color).copy(alpha = 0.5f) }
                     val inMonth = d.month == selected.month
                     Column(
                         Modifier
@@ -361,19 +426,18 @@ private fun MonthView(data: PlannerData, selected: LocalDate, onSelect: (LocalDa
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        tasks.take(3).forEach { t ->
-                            val c = sphereColor(data, t) ?: MaterialTheme.colorScheme.primary
+                        colors.take(3).forEach { c ->
                             Box(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 1.dp)
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(if (t.isDone) c.copy(alpha = 0.35f) else c)
+                                    .background(c)
                             )
                         }
-                        if (tasks.size > 3) {
-                            Text("+${tasks.size - 3}", style = MaterialTheme.typography.labelSmall)
+                        if (colors.size > 3) {
+                            Text("+${colors.size - 3}", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -387,7 +451,25 @@ private fun MonthView(data: PlannerData, selected: LocalDate, onSelect: (LocalDa
             modifier = Modifier.padding(16.dp, 8.dp),
         )
         val dayTasks = ag[selected].orEmpty()
-        if (dayTasks.isEmpty()) EmptyState(stringResource(R.string.empty_day))
+        val dayExternal = external.filter { it.occursOn(selected) }.sortedBy { it.startTime ?: "" }
+        if (dayTasks.isEmpty() && dayExternal.isEmpty()) EmptyState(stringResource(R.string.empty_day))
+        dayExternal.forEach { e ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { click(CalItem("e${e.id}", e.title, e.startTime, e.durationMinutes, Color(e.color), false, null, e)) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(e.color)))
+                Text(
+                    listOfNotNull(e.startTime, e.title).joinToString("  "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
+                Text(e.calendar, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         dayTasks.forEach { t ->
             TaskRow(
                 task = t, data = data, depth = 0, expanded = false,

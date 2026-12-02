@@ -111,13 +111,7 @@ fun SettingsScreen(nav: NavController) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text(stringResource(R.string.google_section), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.google_coming),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
+            GoogleSection()
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             val version = runCatching {
