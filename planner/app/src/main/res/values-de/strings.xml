@@ -182,6 +182,12 @@
     <string name="sync_never">noch nie</string>
     <string name="last_sync">Letzte Synchronisierung: %1$s</string>
     <string name="sync_error">Synchronisierungsfehler: %1$s</string>
+    <string name="widget_name">Planer: Heute</string>
+    <string name="widget_desc">Heutige Aufgaben zum Abhaken</string>
+    <string name="widget_empty">Heute ist nichts geplant</string>
+    <string name="widget_all_done">Für heute alles erledigt 🎉</string>
+    <string name="widget_open_count">Offen: %1$d</string>
+    <string name="widget_done_count">%1$d von %2$d erledigt</string>
     <string name="calendar_name">Planer</string>
     <string name="channel_reminders">Erinnerungen</string>
     <string name="channel_reminders_desc">Erinnerungen an Aufgaben</string>

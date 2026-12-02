@@ -8,6 +8,8 @@ import ua.kv.planner.data.TaskStatus
 object UiEvents {
     val openTask = MutableStateFlow<String?>(null)
     val parentPrompt = MutableStateFlow<String?>(null)
+    /** Відкрити екран нового завдання на цю дату (з віджета). */
+    val newTaskDate = MutableStateFlow<String?>(null)
 }
 
 object TaskActions {

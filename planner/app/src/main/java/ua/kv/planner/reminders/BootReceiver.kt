@@ -8,5 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         ReminderScheduler.rescheduleAll(context)
+        val pending = goAsync()
+        ua.kv.planner.widget.TodayWidget.refresh(context) { pending.finish() }
     }
 }

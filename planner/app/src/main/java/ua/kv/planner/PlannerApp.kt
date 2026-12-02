@@ -8,6 +8,7 @@ import ua.kv.planner.reminders.ReminderScheduler
 import ua.kv.planner.sync.ExternalEvents
 import ua.kv.planner.sync.SyncPrefs
 import ua.kv.planner.sync.SyncScheduler
+import ua.kv.planner.widget.TodayWidget
 
 class PlannerApp : Application() {
     lateinit var repo: PlannerRepository
@@ -28,6 +29,7 @@ class PlannerApp : Application() {
         Notifications.createChannel(this)
         repo.onChanged = { fromSync ->
             ReminderScheduler.rescheduleAll(this)
+            TodayWidget.refresh(this)
             if (!fromSync) SyncScheduler.requestSoon(this)
         }
         ReminderScheduler.rescheduleAll(this)

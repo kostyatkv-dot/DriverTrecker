@@ -82,6 +82,7 @@ object Routes {
 fun PlannerRoot() {
     val nav = rememberNavController()
     val openTask by UiEvents.openTask.collectAsState()
+    val newTaskDate by UiEvents.newTaskDate.collectAsState()
 
     NavHost(navController = nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) { MainScreen(nav) }
@@ -121,6 +122,12 @@ fun PlannerRoot() {
         val id = openTask ?: return@LaunchedEffect
         UiEvents.openTask.value = null
         nav.navigate(Routes.task(id))
+    }
+
+    LaunchedEffect(newTaskDate) {
+        val date = newTaskDate ?: return@LaunchedEffect
+        UiEvents.newTaskDate.value = null
+        nav.navigate(Routes.edit(date = date))
     }
 
     ParentCompletionDialog(nav)

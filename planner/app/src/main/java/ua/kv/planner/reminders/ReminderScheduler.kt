@@ -87,6 +87,18 @@ object ReminderScheduler {
             setAlarm(am, millis, pi)
         }
         prefs.edit().putStringSet(KEY, desired.keys.toSet()).apply()
+        scheduleMidnight(context, am)
+    }
+
+    /** Оновити віджет після півночі, коли настає новий день. */
+    private fun scheduleMidnight(context: Context, am: AlarmManager) {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_MIDNIGHT
+            data = Uri.parse("planner://midnight")
+        }
+        val pi = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val next = java.time.LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 60_000
+        am.set(AlarmManager.RTC, next, pi)
     }
 
     fun snooze(context: Context, taskId: String, minutes: Long = 10) {

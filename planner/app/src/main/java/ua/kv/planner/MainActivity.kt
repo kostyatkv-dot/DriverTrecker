@@ -57,9 +57,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra(EXTRA_TASK_ID)?.let { UiEvents.openTask.value = it }
+        intent?.getStringExtra(EXTRA_NEW_TASK_DATE)?.let { UiEvents.newTaskDate.value = it }
     }
 
     companion object {
         const val EXTRA_TASK_ID = "openTaskId"
+        const val EXTRA_NEW_TASK_DATE = "newTaskDate"
     }
 }
