@@ -1,7 +1,10 @@
 package ua.worktime.tracker.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,17 +20,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,33 +44,37 @@ import androidx.compose.ui.unit.dp
 import ua.worktime.tracker.BuildConfigInfo
 import ua.worktime.tracker.data.AppData
 import ua.worktime.tracker.data.AppSettings
+import ua.worktime.tracker.data.Codec
 import ua.worktime.tracker.data.Fmt
 import ua.worktime.tracker.data.Rate
 import ua.worktime.tracker.data.Str
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     data: AppData,
     onSaveRate: (Rate) -> Unit,
     onDeleteRate: (String) -> Unit,
     onSaveSettings: (AppSettings) -> Unit,
-    onLanguage: (String) -> Unit,
+    onApply: (AppSettings) -> Unit,
+    backup: () -> String,
+    onRestore: (AppData) -> Unit,
+    toast: (String) -> Unit,
 ) {
     val L = LocalStr.current
     val s = data.settings
     var editRate by remember { mutableStateOf<Rate?>(null) }
     var deleteRate by remember { mutableStateOf<Rate?>(null) }
 
-    var threshold by remember(s) { mutableStateOf(Fmt.plain(s.overtimeThresholdMin / 60.0)) }
-    var percent by remember(s) { mutableStateOf(Fmt.plain(s.overtimePercent)) }
-    var defBreak by remember(s) { mutableStateOf(s.defaultBreakMin.toString()) }
-    var currency by remember(s) { mutableStateOf(s.currency) }
-    var defStart by remember(s) { mutableStateOf(s.defaultStart) }
-    var defEnd by remember(s) { mutableStateOf(s.defaultEnd) }
-    var satOt by remember(s) { mutableStateOf(s.saturdayOvertime) }
-    var sunOt by remember(s) { mutableStateOf(s.sundayOvertime) }
+    var threshold by remember(s.overtimeThresholdMin) { mutableStateOf(Fmt.plain(s.overtimeThresholdMin / 60.0)) }
+    var percent by remember(s.overtimePercent) { mutableStateOf(Fmt.plain(s.overtimePercent)) }
+    var defBreak by remember(s.defaultBreakMin) { mutableStateOf(s.defaultBreakMin.toString()) }
+    var currency by remember(s.currency) { mutableStateOf(s.currency) }
+    var defStart by remember(s.defaultStart) { mutableStateOf(s.defaultStart) }
+    var defEnd by remember(s.defaultEnd) { mutableStateOf(s.defaultEnd) }
+    var satOt by remember(s.saturdayOvertime) { mutableStateOf(s.saturdayOvertime) }
+    var sunOt by remember(s.sundayOvertime) { mutableStateOf(s.sundayOvertime) }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
 
@@ -87,26 +90,26 @@ fun SettingsScreen(
     ) {
         ScreenTitle(L.settings)
 
-        // Мова
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(L.language, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                val langs = Str.all
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    langs.forEachIndexed { i, lang ->
-                        SegmentedButton(
-                            selected = s.language == lang.code,
-                            onClick = { onLanguage(lang.code) },
-                            shape = SegmentedButtonDefaults.itemShape(i, langs.size),
-                        ) { Text(lang.title) }
-                    }
-                }
-            }
+        // Мова, тема, свята — застосовуються одразу
+        Panel(L.language) {
+            Segmented(Str.all.map { it.code to it.title }, s.language, { onApply(s.copy(language = it)) })
+            Spacer(Modifier.height(14.dp))
+            Text(L.theme, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Segmented(
+                listOf("system" to L.themeSystem, "light" to L.themeLight, "dark" to L.themeDark),
+                s.theme,
+                { onApply(s.copy(theme = it)) },
+            )
+            Spacer(Modifier.height(10.dp))
+            SwitchRow(L.holidaysSetting, s.holidays) { onApply(s.copy(holidays = it)) }
         }
 
         // Ставки
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
             Column(Modifier.padding(16.dp)) {
                 Text(L.rates, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
@@ -141,7 +144,10 @@ fun SettingsScreen(
         }
 
         // Робочий день, понаднормові, перерви
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(L.workday, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
@@ -200,7 +206,7 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
+                YellowButton(
                     onClick = {
                         onSaveSettings(
                             s.copy(
@@ -217,12 +223,17 @@ fun SettingsScreen(
                     },
                     enabled = valid,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(L.save) }
+                ) { Text(L.save, fontWeight = FontWeight.Bold) }
             }
         }
 
+        BackupPanel(backup, onRestore, toast)
+
         // Пояснення
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
             Column(Modifier.padding(16.dp)) {
                 Text(L.howCalc, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(L.howText(s), style = MaterialTheme.typography.bodyMedium)
@@ -250,6 +261,57 @@ fun SettingsScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { deleteRate = null }) { Text(L.no) } },
+        )
+    }
+}
+
+@Composable
+private fun BackupPanel(backup: () -> String, onRestore: (AppData) -> Unit, toast: (String) -> Unit) {
+    val L = LocalStr.current
+    val ctx = LocalContext.current
+    var pending by remember { mutableStateOf<AppData?>(null) }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            try {
+                val out = ctx.contentResolver.openOutputStream(uri) ?: throw java.io.IOException()
+                out.use { it.write(backup().toByteArray()) }
+                toast(L.backupSaved)
+            } catch (e: Exception) {
+                toast("${L.saveError}: ${e.message ?: ""}")
+            }
+        }
+    }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val text = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                pending = Codec.restore(text)
+            } catch (e: Exception) {
+                toast(L.backupBad)
+            }
+        }
+    }
+    Panel(L.backup, L.backupHint) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { saver.launch("WorkTime_${LocalDate.now()}.json") }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(L.backupSave)
+            }
+            OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(L.backupLoad)
+            }
+        }
+    }
+    pending?.let { d ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(L.restoreQ) },
+            text = { Text(L.restoreText(d.shifts.size)) },
+            confirmButton = {
+                TextButton(onClick = { onRestore(d); pending = null }) {
+                    Text(L.replace, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(L.cancel) } },
         )
     }
 }

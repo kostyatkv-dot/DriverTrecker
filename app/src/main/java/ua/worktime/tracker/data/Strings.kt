@@ -169,6 +169,57 @@ abstract class Str(val code: String, val title: String, private val locale: Loca
     abstract fun xOvertimeMoney(cur: String): String
     abstract fun xTotalMoney(cur: String): String
 
+    // Нове в 1.1
+    abstract val shiftOver: String
+    abstract val undo: String
+    abstract val pause: String
+    abstract val resume: String
+    abstract val onPause: String
+    abstract val finish: String
+    abstract val normAt: String
+    abstract val normDone: String
+    abstract val ofNorm: String
+    abstract val addStandard: String
+    abstract val manual: String
+    abstract val regularShort: String
+    abstract val overtimeTile: String
+    abstract val totalShort: String
+    abstract val plan: String
+    abstract val planLeft: String
+    abstract val planOver: String
+    abstract val vacation: String
+    abstract val sick: String
+    abstract val dayOff: String
+    abstract val holidayLbl: String
+    abstract val markDay: String
+    abstract val noShifts: String
+    abstract val overlap: String
+    abstract val year: String
+    abstract val byMonths: String
+    abstract val absences: String
+    abstract val emptyPeriod: String
+    abstract val theme: String
+    abstract val themeSystem: String
+    abstract val themeLight: String
+    abstract val themeDark: String
+    abstract val holidaysSetting: String
+    abstract val backup: String
+    abstract val backupHint: String
+    abstract val backupSave: String
+    abstract val backupLoad: String
+    abstract val backupSaved: String
+    abstract val backupBad: String
+    abstract val restored: String
+    abstract val restoreQ: String
+    abstract val replace: String
+    abstract fun restoreText(n: Int): String
+    abstract fun holiday(h: Holiday): String
+    fun mark(m: DayMark): String = when (m) {
+        DayMark.VACATION -> vacation
+        DayMark.SICK -> sick
+        DayMark.OFF -> dayOff
+    }
+
     companion object {
         val all: List<Str> get() = listOf(Uk, De)
         fun of(code: String): Str = all.firstOrNull { it.code == code } ?: Uk
@@ -195,7 +246,7 @@ object Uk : Str("uk", "Українська", Locale.forLanguageTag("uk-UA")) {
     override val tabHome = "Головна"
     override val tabJournal = "Журнал"
     override val tabReport = "Звіт"
-    override val tabSettings = "Налаштування"
+    override val tabSettings = "Опції"
 
     override val shiftSaved = "Зміну збережено"
     override val shiftTooShort = "Зміна коротша за хвилину — не збережено"
@@ -258,7 +309,7 @@ object Uk : Str("uk", "Українська", Locale.forLanguageTag("uk-UA")) {
     override val total = "Всього"
 
     override val days = "днів"
-    override val noEntries = "За цей місяць записів немає.\nНатисніть «+», щоб додати зміну."
+    override val noEntries = "За цей місяць записів немає.\nНатисніть на день у календарі, щоб додати зміну."
     override val addShift = "Додати зміну"
 
     override val report = "Звіт"
@@ -301,6 +352,8 @@ object Uk : Str("uk", "Українська", Locale.forLanguageTag("uk-UA")) {
             (if (days.isNotEmpty()) "• Уся робота у ${days.joinToString(" і ")} — понаднормова.\n" else "") +
             "• Якщо змін за день декілька, понаднормовими стають останні години дня.\n" +
             "• Зміна, що переходить через північ, рахується за датою початку.\n" +
+            "• План місяця: будні без свят, відпусток і лікарняних, помножені на денну норму.\n" +
+            "• Відпустка, лікарняний і вихідний лише позначаються: у зарплату вони не входять.\n" +
             "• Сума показується брутто (до утримання податків)."
     }
     override val version = "Версія"
@@ -335,6 +388,64 @@ object Uk : Str("uk", "Українська", Locale.forLanguageTag("uk-UA")) {
     override fun xRegularMoney(cur: String) = "Звичайні, $cur"
     override fun xOvertimeMoney(cur: String) = "Понаднормові, $cur"
     override fun xTotalMoney(cur: String) = "Разом, $cur"
+
+    override val shiftOver = "Зміна довша за 16 годин. Перевірте час закінчення."
+    override val undo = "Повернути"
+    override val pause = "Пауза"
+    override val resume = "Продовжити"
+    override val onPause = "Пауза"
+    override val finish = "Завершити"
+    override val normAt = "Норма о"
+    override val normDone = "Норму виконано"
+    override val ofNorm = "з"
+    override val addStandard = "Стандартний день"
+    override val manual = "Вручну"
+    override val regularShort = "Звичайні"
+    override val overtimeTile = "Понаднормові"
+    override val totalShort = "Всього"
+    override val plan = "План місяця"
+    override val planLeft = "Залишилось"
+    override val planOver = "Понад план"
+    override val vacation = "Відпустка"
+    override val sick = "Лікарняний"
+    override val dayOff = "Вихідний"
+    override val holidayLbl = "Свято"
+    override val markDay = "Позначити день"
+    override val noShifts = "Змін немає"
+    override val overlap = "Час перетинається з іншою зміною"
+    override val year = "Рік"
+    override val byMonths = "По місяцях"
+    override val absences = "Відсутність, днів"
+    override val emptyPeriod = "За цей період записів немає."
+    override val theme = "Тема"
+    override val themeSystem = "Системна"
+    override val themeLight = "Світла"
+    override val themeDark = "Темна"
+    override val holidaysSetting = "Свята Баден-Вюртемберга в календарі"
+    override val backup = "Резервна копія"
+    override val backupHint = "Збережіть файл, щоб перенести дані на інший телефон або відновити їх."
+    override val backupSave = "Зберегти копію"
+    override val backupLoad = "Відновити"
+    override val backupSaved = "Резервну копію збережено"
+    override val backupBad = "Цей файл не є резервною копією додатку"
+    override val restored = "Дані відновлено"
+    override val restoreQ = "Замінити всі дані?"
+    override val replace = "Замінити"
+    override fun restoreText(n: Int) = "Змін у файлі: $n. Поточні записи, ставки й налаштування буде замінено."
+    override fun holiday(h: Holiday) = when (h) {
+        Holiday.NEW_YEAR -> "Новий рік"
+        Holiday.EPIPHANY -> "Богоявлення"
+        Holiday.GOOD_FRIDAY -> "Страсна п'ятниця"
+        Holiday.EASTER_MONDAY -> "Великодній понеділок"
+        Holiday.LABOUR -> "День праці"
+        Holiday.ASCENSION -> "Вознесіння"
+        Holiday.WHIT_MONDAY -> "Понеділок П'ятдесятниці"
+        Holiday.CORPUS_CHRISTI -> "Свято Тіла Христового"
+        Holiday.UNITY -> "День німецької єдності"
+        Holiday.ALL_SAINTS -> "День усіх святих"
+        Holiday.CHRISTMAS_1 -> "Різдво, 1-й день"
+        Holiday.CHRISTMAS_2 -> "Різдво, 2-й день"
+    }
 }
 
 object De : Str("de", "Deutsch", Locale.GERMANY) {
@@ -353,7 +464,7 @@ object De : Str("de", "Deutsch", Locale.GERMANY) {
     override val tabHome = "Start"
     override val tabJournal = "Journal"
     override val tabReport = "Bericht"
-    override val tabSettings = "Einstellungen"
+    override val tabSettings = "Optionen"
 
     override val shiftSaved = "Schicht gespeichert"
     override val shiftTooShort = "Schicht kürzer als eine Minute — nicht gespeichert"
@@ -416,7 +527,7 @@ object De : Str("de", "Deutsch", Locale.GERMANY) {
     override val total = "Gesamt"
 
     override val days = "Tage"
-    override val noEntries = "Keine Einträge in diesem Monat.\nTippen Sie auf „+“, um eine Schicht hinzuzufügen."
+    override val noEntries = "Keine Einträge in diesem Monat.\nTippen Sie auf einen Tag im Kalender, um eine Schicht hinzuzufügen."
     override val addShift = "Schicht hinzufügen"
 
     override val report = "Bericht"
@@ -459,6 +570,8 @@ object De : Str("de", "Deutsch", Locale.GERMANY) {
             (if (days.isNotEmpty()) "• Jede Arbeit am ${days.joinToString(" und ")} zählt als Überstunden.\n" else "") +
             "• Bei mehreren Schichten am Tag sind die letzten Stunden des Tages Überstunden.\n" +
             "• Eine Schicht über Mitternacht zählt zum Datum des Beginns.\n" +
+            "• Monatssoll: Werktage (Mo–Fr) ohne Feiertage, Urlaub und Krankheit mal Tagessoll.\n" +
+            "• Urlaub, Krankheit und freie Tage werden nur markiert und nicht in den Lohn eingerechnet.\n" +
             "• Beträge sind brutto (vor Steuern und Abgaben)."
     }
     override val version = "Version"
@@ -493,4 +606,62 @@ object De : Str("de", "Deutsch", Locale.GERMANY) {
     override fun xRegularMoney(cur: String) = "Normal, $cur"
     override fun xOvertimeMoney(cur: String) = "Überstunden, $cur"
     override fun xTotalMoney(cur: String) = "Gesamt, $cur"
+
+    override val shiftOver = "Schicht länger als 16 Stunden. Bitte Ende prüfen."
+    override val undo = "Rückgängig"
+    override val pause = "Pause"
+    override val resume = "Weiter"
+    override val onPause = "Pause"
+    override val finish = "Beenden"
+    override val normAt = "Soll erreicht um"
+    override val normDone = "Tagessoll erreicht"
+    override val ofNorm = "von"
+    override val addStandard = "Standardtag"
+    override val manual = "Manuell"
+    override val regularShort = "Normal"
+    override val overtimeTile = "Überstunden"
+    override val totalShort = "Gesamt"
+    override val plan = "Monatssoll"
+    override val planLeft = "Verbleibend"
+    override val planOver = "Über Soll"
+    override val vacation = "Urlaub"
+    override val sick = "Krank"
+    override val dayOff = "Frei"
+    override val holidayLbl = "Feiertag"
+    override val markDay = "Tag markieren"
+    override val noShifts = "Keine Schichten"
+    override val overlap = "Zeit überschneidet sich mit einer anderen Schicht"
+    override val year = "Jahr"
+    override val byMonths = "Nach Monaten"
+    override val absences = "Abwesenheit, Tage"
+    override val emptyPeriod = "Keine Einträge in diesem Zeitraum."
+    override val theme = "Design"
+    override val themeSystem = "System"
+    override val themeLight = "Hell"
+    override val themeDark = "Dunkel"
+    override val holidaysSetting = "Feiertage Baden-Württemberg im Kalender"
+    override val backup = "Datensicherung"
+    override val backupHint = "Speichern Sie eine Datei, um Daten auf ein anderes Handy zu übertragen oder wiederherzustellen."
+    override val backupSave = "Sichern"
+    override val backupLoad = "Wiederherstellen"
+    override val backupSaved = "Sicherung gespeichert"
+    override val backupBad = "Diese Datei ist keine Sicherung der App"
+    override val restored = "Daten wiederhergestellt"
+    override val restoreQ = "Alle Daten ersetzen?"
+    override val replace = "Ersetzen"
+    override fun restoreText(n: Int) = "Schichten in der Datei: $n. Aktuelle Einträge, Sätze und Einstellungen werden ersetzt."
+    override fun holiday(h: Holiday) = when (h) {
+        Holiday.NEW_YEAR -> "Neujahr"
+        Holiday.EPIPHANY -> "Heilige Drei Könige"
+        Holiday.GOOD_FRIDAY -> "Karfreitag"
+        Holiday.EASTER_MONDAY -> "Ostermontag"
+        Holiday.LABOUR -> "Tag der Arbeit"
+        Holiday.ASCENSION -> "Christi Himmelfahrt"
+        Holiday.WHIT_MONDAY -> "Pfingstmontag"
+        Holiday.CORPUS_CHRISTI -> "Fronleichnam"
+        Holiday.UNITY -> "Tag der Deutschen Einheit"
+        Holiday.ALL_SAINTS -> "Allerheiligen"
+        Holiday.CHRISTMAS_1 -> "1. Weihnachtstag"
+        Holiday.CHRISTMAS_2 -> "2. Weihnachtstag"
+    }
 }

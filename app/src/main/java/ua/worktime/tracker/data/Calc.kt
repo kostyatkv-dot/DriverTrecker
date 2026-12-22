@@ -104,6 +104,38 @@ object Calc {
         return Summary(from, to, days)
     }
 
+    /**
+     * План годин за період, хвилини: будні без свят і без позначок відпустки,
+     * лікарняного чи вихідного, помножені на денну норму.
+     */
+    fun plan(data: AppData, from: LocalDate, to: LocalDate): Int {
+        val norm = data.settings.overtimeThresholdMin
+        if (norm <= 0) return 0
+        var days = 0
+        var d = from
+        while (!d.isAfter(to)) {
+            val weekend = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+            val holiday = data.settings.holidays && Holidays.of(d) != null
+            if (!weekend && !holiday && d !in data.marks) days++
+            d = d.plusDays(1)
+        }
+        return days * norm
+    }
+
+    fun marks(data: AppData, from: LocalDate, to: LocalDate): Map<DayMark, Int> =
+        data.marks.filterKeys { !it.isBefore(from) && !it.isAfter(to) }.values.groupingBy { it }.eachCount()
+
+    /** Чи перетинається зміна з іншими (враховує перехід через північ). */
+    fun overlaps(shift: Shift, all: List<Shift>): Boolean {
+        val s = shift.date.atTime(shift.start)
+        val e = s.plusMinutes(shift.totalMin.toLong())
+        return all.any { o ->
+            val os = o.date.atTime(o.start)
+            val oe = os.plusMinutes(o.totalMin.toLong())
+            o.id != shift.id && s < oe && os < e
+        }
+    }
+
     fun weekStart(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     fun weekEnd(d: LocalDate): LocalDate = weekStart(d).plusDays(6)
     fun monthStart(d: LocalDate): LocalDate = d.withDayOfMonth(1)

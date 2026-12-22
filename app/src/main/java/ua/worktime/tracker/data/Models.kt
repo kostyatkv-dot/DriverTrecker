@@ -51,6 +51,10 @@ data class AppSettings(
     val sundayOvertime: Boolean = false,
     /** Мова інтерфейсу: "uk" або "de". */
     val language: String = "uk",
+    /** Тема: "system", "light" або "dark". */
+    val theme: String = "system",
+    /** Показувати державні свята Баден-Вюртемберга і не враховувати їх у плані. */
+    val holidays: Boolean = true,
 ) {
     fun isOvertimeDay(d: java.time.LocalDate): Boolean = when (d.dayOfWeek) {
         java.time.DayOfWeek.SATURDAY -> saturdayOvertime
@@ -63,13 +67,29 @@ data class AppSettings(
 data class ActiveTimer(
     val startMs: Long,
     val rateId: String,
-)
+    /** Сума завершених пауз, мс. */
+    val pausedMs: Long = 0,
+    /** Початок поточної паузи або null, якщо таймер іде. */
+    val pauseStartMs: Long? = null,
+) {
+    val isPaused: Boolean get() = pauseStartMs != null
+
+    fun totalPausedMs(now: Long): Long =
+        pausedMs + (pauseStartMs?.let { (now - it).coerceAtLeast(0) } ?: 0)
+
+    /** Чистий робочий час без пауз. */
+    fun workedMs(now: Long): Long = (now - startMs - totalPausedMs(now)).coerceAtLeast(0)
+}
+
+/** Позначка дня без роботи. */
+enum class DayMark { VACATION, SICK, OFF }
 
 data class AppData(
     val rates: List<Rate> = emptyList(),
     val shifts: List<Shift> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val timer: ActiveTimer? = null,
+    val marks: Map<LocalDate, DayMark> = emptyMap(),
 ) {
     fun rate(id: String): Rate? = rates.firstOrNull { it.id == id }
 }

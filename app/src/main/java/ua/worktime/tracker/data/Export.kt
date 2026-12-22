@@ -9,7 +9,7 @@ import java.io.OutputStream
 object Export {
     fun fileName(L: Str, title: String): String = "${L.fileBase}_${title.replace(' ', '_')}.xlsx"
 
-    fun write(out: OutputStream, summary: Summary, periodTitle: String, s: AppSettings, L: Str) {
+    fun write(out: OutputStream, summary: Summary, periodTitle: String, s: AppSettings, L: Str, marks: Map<DayMark, Int> = emptyMap()) {
         val cur = s.currency
         val pct = Fmt.plain(s.overtimePercent)
         val e = Xlsx.Cell.Empty
@@ -62,6 +62,7 @@ object Export {
         sum += listOf(t("${L.regularHours}, ${L.h}"), n(summary.regular / 60.0))
         sum += listOf(t("${L.overtimeHours}, ${L.h} (${L.overtimeRule(s)})"), n(summary.overtime / 60.0))
         sum += listOf(b("${L.totalHours}, ${L.h}"), nb(summary.worked / 60.0))
+        for (m in DayMark.entries) marks[m]?.let { sum += listOf(t(L.mark(m)), n(it.toDouble())) }
         sum += emptyList<Xlsx.Cell>()
         sum += listOf(t(L.xPayRegular(cur)), n(summary.regularPay))
         sum += listOf(t(L.xPayOvertime(pct, cur)), n(summary.overtimePay))

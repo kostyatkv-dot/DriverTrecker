@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ua.worktime.tracker.data.AppData
+import ua.worktime.tracker.data.Calc
 import ua.worktime.tracker.data.Fmt
 import ua.worktime.tracker.data.Shift
 
@@ -112,6 +113,9 @@ fun ShiftEditorDialog(
                     fontWeight = FontWeight.Bold,
                     color = if (valid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
+                if (valid && Calc.overlaps(draft, data.shifts)) {
+                    Text(L.overlap, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 if (!isNew) {
                     TextButton(onClick = { confirmDelete = true }) {
                         Text(L.deleteShift, color = MaterialTheme.colorScheme.error)
